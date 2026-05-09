@@ -1,0 +1,10 @@
+.env
+.codex/
+# Ignore real local config files; keep *.example.yaml tracked as templates.
+configs/remote.yaml
+configs/local.yaml
+nnUNet_raw/
+nnUNet_preprocessed/
+nnUNet_results/
+*.nii.gz
+*.pth

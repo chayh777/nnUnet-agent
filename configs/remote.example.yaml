@@ -1,0 +1,10 @@
+# Example remote execution settings for contributors to copy and customize.
+# Use POSIX-style paths here because the remote host is expected to be Linux-like.
+host: example.remote.host
+port: 22
+user: your-username
+repo_dir: /path/to/nnU-net
+run_dir: /path/to/runs
+python_bin: /path/to/python
+nnunet_plan_cmd: nnUNetv2_plan_and_preprocess
+dataset_root: /path/to/datasets

@@ -1,0 +1,4 @@
+# Example local workstation settings for contributors to copy and customize.
+# Windows-style sample paths make the local placeholder intent explicit in this repo.
+project_root: D:/path/to/nnU-net
+logs_dir: D:/path/to/logs
