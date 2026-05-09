@@ -1,10 +1,23 @@
 # Example remote execution settings for contributors to copy and customize.
-# Use POSIX-style paths here because the remote host is expected to be Linux-like.
-host: example.remote.host
-port: 22
-user: your-username
-repo_dir: /path/to/nnU-net
-run_dir: /path/to/runs
-python_bin: /path/to/python
-nnunet_plan_cmd: nnUNetv2_plan_and_preprocess
-dataset_root: /path/to/datasets
+# This project currently assumes an SSH hop to a Linux host followed by
+# docker exec into a working container. Keep this file generic; do not commit
+# real hostnames, usernames, keys, or dataset paths.
+ssh:
+  host: example.remote.host
+  port: 22
+  user: your-username
+
+container:
+  enabled: true
+  runtime: docker
+  name: your-container-name
+  shell: /bin/bash
+  repo_dir: /workspace/nnUnet-agent
+  run_dir: /workspace/nnUnet-agent/runs
+
+python:
+  bin: python
+
+nnunet:
+  plan_cmd: nnUNetv2_plan_experiment
+  dataset_root: /path/to/datasets

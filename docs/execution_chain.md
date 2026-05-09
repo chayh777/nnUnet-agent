@@ -6,13 +6,21 @@ Current default mode is `Mode B: Local Agent + SSHExecutor`.
 
 `Mode A: Codex Remote Connections + LocalExecutor` is not the current default because the remote Linux server cannot yet use the VPN path required for Codex Remote Connections. The design still keeps a `LocalExecutor` extension point for future migration, but Stage 1 must assume SSH-based execution.
 
+The current real environment adds one more execution hop after SSH:
+
+```text
+SSH to Linux host
+-> docker exec into the working container
+-> run project commands inside the container repo
+```
+
 ## Design Goal
 
 The local Windows machine is the control plane. It hosts the Git repository, runs Codex, generates Agent plans, and analyzes structured outputs.
 
-The remote Linux server is the execution plane. It owns the Python environment, CUDA, PyTorch, nnU-Net installation, medical image datasets, and all heavy experiment runs.
+The remote Linux server is the transport layer. In the current environment, the practical execution plane is a Docker container running on that server. The container owns the project checkout, Python environment, CUDA-facing runtime, and future nnU-Net installation.
 
-The execution chain must let the Agent trigger deterministic nnU-Net operations on Linux without exposing arbitrary shell execution as a first-class planning interface.
+The execution chain must let the Agent trigger deterministic nnU-Net operations in that container without exposing arbitrary shell execution as a first-class planning interface.
 
 ## Default Execution Path
 
@@ -23,7 +31,13 @@ Local Windows Codex / Agent
 SSHExecutor
         |
         v
-Remote Linux project directory
+Remote Linux host shell
+        |
+        v
+docker exec wrapper
+        |
+        v
+Container project directory
         |
         v
 nnU-Net atomic operations
@@ -35,34 +49,61 @@ fingerprint / default plan / logs / metrics
 Local Agent analysis and planning
 ```
 
-## Default Remote Directory Convention
+## Current Environment Shape
 
-Stage 1 adopts Scheme B: separate repository and runtime directories.
+The committed repository should stay generic, but the current environment shape is:
 
 ```text
-repo_dir: ~/workspace/nnunet-agent-planner
-run_dir: ~/runs/nnunet-agent-planner
+1. connect to a Linux host over SSH
+2. enter a named Docker container
+3. execute commands inside the container checkout
+```
+
+This means the effective executor design for this project is not a broad "works on every SSH Linux host" abstraction. It is a project-scoped executor that knows how to:
+
+```text
+ssh -> host shell -> docker exec -> container shell -> repo command
+```
+
+The project does not currently optimize for wide portability across arbitrary Linux layouts. The immediate goal is to make this execution chain reliable in the team's own environment.
+
+## Default Remote Directory Convention
+
+Stage 1 keeps the old "repo vs runtime" separation in principle, but the confirmed current layout is container-first:
+
+```text
+host layer:
+  SSH endpoint only
+
+container layer:
+  repo_dir: /workspace/nnUnet-agent
+  run_dir: TBD until experiment-output layout is finalized
 ```
 
 Rationale:
 
-- `repo_dir` stores the Git checkout, scripts, parsers, schemas, prompts, and tests.
-- `run_dir` stores lightweight runtime outputs controlled by this project, such as dry-run summaries and smoke-test metadata.
-- Large nnU-Net artifacts remain outside the repository and outside Git.
+- `repo_dir` stores the Git checkout, scripts, parsers, schemas, prompts, and tests inside the container.
+- `run_dir` is intentionally left open for now because the project has not yet selected datasets, nnU-Net output directories, or the final runtime layout.
+- Large nnU-Net artifacts should remain outside Git regardless of whether they live inside the container-mounted workspace or a separate mounted path.
 
 Recommended remote storage split:
 
 ```text
-Repository code:
-  ~/workspace/nnunet-agent-planner
+Host layer:
+  SSH endpoint only
 
-Project runtime summaries:
-  ~/runs/nnunet-agent-planner
+Container layer:
+  Repository code:
+    /workspace/nnUnet-agent
 
-nnU-Net data and heavy outputs:
-  <server-specific nnUNet_raw path>
-  <server-specific nnUNet_preprocessed path>
-  <server-specific nnUNet_results path>
+  Project runtime summaries:
+    <TBD runtime directory>
+
+  nnU-Net data and heavy outputs:
+    <TBD dataset root>
+    <TBD nnUNet_raw path>
+    <TBD nnUNet_preprocessed path>
+    <TBD nnUNet_results path>
 ```
 
 ## Stage 1 Verification Target
@@ -71,15 +112,16 @@ The first verifiable Stage 1 milestone is:
 
 ```text
 After the repository skeleton is created locally and pushed to GitHub,
-the user clones it to the remote Linux server.
-Then SSHExecutor enters the configured repo_dir and verifies:
+the user clones it into the working container.
+Then the executor enters the configured container repo_dir and verifies:
 1. Python is available
-2. nnU-Net CLI is available
-3. configured dataset path exists
-4. run_dir exists or can be created
+2. the container repo directory exists
+3. the executor can run commands inside the container
+4. nnU-Net CLI is available once nnU-Net is installed
+5. configured dataset path exists once a real dataset is selected
 ```
 
-This milestone intentionally stops before fingerprint extraction or planning. The goal is to validate the project skeleton plus the local-to-remote execution chain with the smallest useful surface area.
+This milestone intentionally stops before fingerprint extraction or planning. The goal is to validate the project skeleton plus the host-to-container execution chain with the smallest useful surface area.
 
 ## Executor Abstraction
 
@@ -97,7 +139,7 @@ src/nnunet_agent_planner/execution/
 
 Meaning:
 
-- `SSHExecutor` is the current production path for Stage 1.
+- `SSHExecutor` is the current production path for Stage 1, but in practice it should evolve into an SSH-plus-container executor rather than a plain remote-shell runner.
 - `LocalExecutor` is a future-compatible backend for the day Codex Remote Connections becomes usable.
 - upper layers depend on the abstract executor contract, not on SSH specifics.
 
@@ -116,7 +158,7 @@ parse_training_logs
 evaluate_results
 ```
 
-These operations receive validated inputs and use the executor backend to run deterministic commands on Linux.
+These operations receive validated inputs and use the executor backend to run deterministic commands inside the container.
 
 ## Safety Boundary
 
@@ -128,6 +170,7 @@ Stage 1 must enforce these rules:
 3. SSH credentials, hostnames, tokens, and keys are never committed.
 4. Medical image data and heavy artifacts are never committed.
 5. Every remote execution returns structured stdout, stderr, exit_code, and timing.
+6. Host-level Docker access should be configured for non-interactive automation. If docker access still prompts for a password, Stage 1 automation is blocked at the host-to-container boundary.
 ```
 
 ## Near-Term Consequence For Repository Design
@@ -141,6 +184,7 @@ Because `Mode B` is the current default, the initial monorepo skeleton should pr
 4. configs/remote.example.yaml
 5. docs/execution_chain.md
 6. a project-level remote environment verification script
+7. container-aware command wrapping
 ```
 
 Only after this verification path works should the project move on to:
