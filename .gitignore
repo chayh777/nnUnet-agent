@@ -4,10 +4,12 @@ __pycache__/
 *.pyo
 *.pyd
 .env
+.env.*
 .codex/
 # Ignore real local config files; keep *.example.yaml tracked as templates.
 configs/remote.yaml
 configs/local.yaml
+scripts/nnunet_env.sh
 nnUNet_raw/
 nnUNet_preprocessed/
 nnUNet_results/
