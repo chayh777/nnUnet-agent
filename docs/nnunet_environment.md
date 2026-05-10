@@ -23,6 +23,7 @@ Confirmed environment facts:
 - Container repository directory: `/workspace/nnUnet-agent`
 - Conda binary: `/opt/conda/bin/conda`
 - Current base Python: `3.8.12`
+- Container is recreated with a bind mount at `/data2/ys -> /workspace`
 
 ## Why A New Conda Environment Is Needed
 
@@ -58,6 +59,22 @@ This preparation intentionally does **not** install:
 
 Those final install steps remain manual by design.
 
+## Persistent Conda Convention
+
+Because the container is recreated while `/workspace` is bind-mounted from the host, the Conda environment and package cache must also live under `/workspace` if you want them to survive container recreation.
+
+The repository now assumes this default persistent layout:
+
+```text
+/workspace/.conda/pkgs
+/workspace/.conda/envs/nnunetv2
+```
+
+This avoids:
+
+- losing the environment when the container is recreated
+- `NoWritablePkgsDirError` caused by trying to write into `/opt/conda/pkgs`
+
 ## Default Runtime Path Convention
 
 Until a real dataset root is chosen, the default runtime root is:
@@ -82,7 +99,8 @@ After the preparation step succeeds inside the container:
 
 ```bash
 source /opt/conda/etc/profile.d/conda.sh
-conda activate nnunetv2
+export CONDA_PKGS_DIRS=/workspace/.conda/pkgs
+conda activate /workspace/.conda/envs/nnunetv2
 source /workspace/nnUnet-agent/scripts/nnunet_env.sh
 ```
 
@@ -102,11 +120,50 @@ These items remain unresolved on purpose:
 
 ## Next Validation Step
 
+## One-Time Preparation Command
+
+Inside the container, the recommended one-time preparation command is:
+
+```bash
+cd /workspace/nnUnet-agent
+bash scripts/prepare_nnunet_env.sh
+```
+
+## Practical Manual Install Flow
+
+Inside the container:
+
+```bash
+cd /workspace/nnUnet-agent
+source /opt/conda/etc/profile.d/conda.sh
+export CONDA_PKGS_DIRS=/workspace/.conda/pkgs
+conda activate /workspace/.conda/envs/nnunetv2
+source scripts/nnunet_env.sh
+```
+
+Then:
+
+1. install PyTorch manually for the actual CUDA/GPU setup
+2. verify `torch.cuda.is_available()`
+3. install `nnU-Net` manually
+4. verify `nnUNetv2_plan_experiment` is on PATH
+
+For editable install, the intended final step is still:
+
+```bash
+pip install -e .
+```
+
+run from your chosen local checkout of the upstream `nnUNet` repository after PyTorch is installed.
+
+## Next Validation Step
+
 Once the environment is prepared and you manually install PyTorch plus `nnU-Net`, the next verification should be:
 
 ```bash
 source /opt/conda/etc/profile.d/conda.sh
-conda activate nnunetv2
+export CONDA_PKGS_DIRS=/workspace/.conda/pkgs
+conda activate /workspace/.conda/envs/nnunetv2
 source /workspace/nnUnet-agent/scripts/nnunet_env.sh
 python --version
 command -v nnUNetv2_plan_experiment
